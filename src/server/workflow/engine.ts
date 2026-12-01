@@ -395,7 +395,10 @@ export async function completeTaskTx(tx: Tx, taskId: string, userId: string | nu
     }
   }
 
-  if (userId && !chosen?.skipsRequirements) await assertStepReady(tx, instance.protocolVersionId, protocol.id, step, userId, readSlotAssignments(instance.assignments));
+  // A return sends the protocol back to the proponents, so the step's own forms and signatures
+  // (F-26 "Received by" on screening) are not needed for it.
+  const requirementsApply = !chosen?.skipsRequirements && !returnsToProponent(graph, step.key, outcome);
+  if (userId && requirementsApply) await assertStepReady(tx, instance.protocolVersionId, protocol.id, step, userId, readSlotAssignments(instance.assignments));
   // INTAKE-04: comments pinned to sections go out with a return, and are dropped otherwise.
   if (userId) await settleRevisionNotes(tx, { graph, stepKey: step.key, outcome, taskId: task.id, versionId: instance.protocolVersionId, userId });
   // Submitting (completing the start step) fills in the client type the rules suggest, unless REC Staff chose one.

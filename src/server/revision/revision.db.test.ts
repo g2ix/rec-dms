@@ -344,7 +344,7 @@ describe("INTAKE-04: Returned for revision", () => {
 
     // A draft that does not go out with a return is dropped.
     await addDraftNote({ userId: who.staff.id, protocolId: run.protocolId, anchor: "study", body: "Spell out the site." });
-    await writeForm({ ...run, code: "F-26", stepKey: "staff_screening", roles: STAFF, userId: who.staff.id, overrides: { submission_type: "INITIAL" } });
+    // Returning at screening needs no F-26 or its "Received by" signature.
     expect((await finish(run.instanceId, "staff_screening", who.staff.id, { outcome: "RETURN_INCOMPLETE" })).currentStepKeys).toEqual(["proponent_submit"]);
     const byStaff = await returnedView(who.leader.id, run.protocolId);
     expect(byStaff).toMatchObject({ role: "REC_STAFF", roleLabel: "REC Staff", versionNumber: 1, next: "ADVISER" });

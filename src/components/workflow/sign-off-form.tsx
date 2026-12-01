@@ -22,25 +22,38 @@ export type SignOff = {
 
 /**
  * The screening decision with the F-26 signature: one button signs "Received by" and submits the
- * decision. Until every F-26 item is answered the button waits and says how many are left.
+ * decision. Until every F-26 item is answered the button waits and says how many are left. A
+ * return needs neither the signature nor the confirmation of who is signing.
  */
-export function SignOffForm({ signOff, children }: { signOff: SignOff; children: React.ReactNode }) {
+export function SignOffForm({ signOff, returnOutcomes, children }: { signOff: SignOff; returnOutcomes: string[]; children: React.ReactNode }) {
   const remaining = useReceiptRemaining(signOff.remaining);
-  const needsSignature = !signOff.signed;
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const returning = outcome != null && returnOutcomes.includes(outcome);
+  const needsSignature = !signOff.signed && !returning;
   const blocked = needsSignature && (remaining > 0 || !signOff.canSign);
   return (
     <ActionForm
       action={signOffScreeningAction}
       className="rec-card rec-stack"
-      submitLabel={needsSignature ? "Sign F-26 and submit decision" : "Submit decision"}
-      busyLabel="Signing and submitting…"
+      submitLabel={returning ? "Return to the proponents" : needsSignature ? "Sign F-26 and submit decision" : "Submit decision"}
+      busyLabel={needsSignature ? "Signing and submitting…" : "Submitting…"}
       submitDisabled={blocked}
     >
       <h3 className="subheading">Sign off</h3>
       <input type="hidden" name="receiptInstanceId" value={signOff.instanceId} />
       <input type="hidden" name="receiptFieldPath" value={signOff.fieldPath} />
-      {children}
-      {!needsSignature ? (
+      <div
+        className="rec-stack"
+        onChange={(event) => {
+          const target = event.target as HTMLInputElement;
+          if (target.name === "outcome" && target.checked) setOutcome(target.value);
+        }}
+      >
+        {children}
+      </div>
+      {returning ? (
+        <p className="body-sm rec-muted">A return does not need F-26 signed. The proponents are told and see your comments.</p>
+      ) : !needsSignature ? (
         <p className="body-sm rec-muted">F-26 is signed. Submitting records your decision.</p>
       ) : !signOff.canSign ? (
         <p className="rec-alert" role="alert">

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { REVIEWS_PATH, type ActionOutcome } from "@/lib/action-result";
 import { findField, validateSchema } from "@/lib/forms/schema";
+import { parseGraph } from "@/lib/workflow/graph";
+import { returnsToProponent } from "@/lib/workflow/review-stage";
 import { RECEIPT_FIELDS, RECEIPT_FORM } from "@/lib/workflow/screening";
 import { actionFailure } from "@/server/action-state";
 import { authorize } from "@/server/authz";
@@ -29,15 +31,17 @@ export async function signOffScreeningAction(formData: FormData): Promise<Action
     const instanceId = z.string().uuid().parse(formData.get("receiptInstanceId"));
     const fieldPath = z.string().min(1).max(240).parse(formData.get("receiptFieldPath"));
     await authorize(user, "task.complete", { type: "task", id: taskId });
-    if (!formData.get("outcome")) throw new AppError("INVALID", "Choose a decision.", 400);
+    const outcome = String(formData.get("outcome") ?? "");
+    if (!outcome) throw new AppError("INVALID", "Choose a decision.", 400);
 
     const copy = await prisma.formInstance.findUnique({ where: { id: instanceId }, include: { formDefinition: true } });
     const version = copy?.ownerType === "PROTOCOL_VERSION" ? await prisma.protocolVersion.findUnique({ where: { id: copy.ownerId } }) : null;
     if (!copy || copy.formDefinition.code !== RECEIPT_FORM || version?.protocolId !== protocolId) {
       throw new AppError("NOT_FOUND", "The Document Receipt Form was not found.", 404);
     }
+    // A return sends the submission back: F-26 is not signed and no confirmation is asked for.
     const live = await prisma.signatureEvent.findFirst({ where: { formInstanceId: copy.id, fieldPath, voidedAt: null }, select: { id: true } });
-    if (!live) {
+    if (!live && !(await isReturn(taskId, outcome))) {
       const left = unansweredRows(copy.formDefinition.schema, copy.data);
       if (left > 0) throw new AppError("INCOMPLETE", `Answer the ${left} remaining F-26 item${left === 1 ? "" : "s"} before you sign.`, 400);
       const text = (name: string) => String(formData.get(name) ?? "").trim() || undefined;
@@ -63,6 +67,15 @@ export async function signOffScreeningAction(formData: FormData): Promise<Action
     if (z.string().uuid().safeParse(id).success) revalidatePath(`/app/protocols/${id}/screening`);
     return actionFailure(error, "The screening could not be signed off.");
   }
+}
+
+async function isReturn(taskId: string, outcome: string): Promise<boolean> {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    select: { stepKey: true, instance: { select: { version: { select: { graph: true } } } } },
+  });
+  const parsed = parseGraph(task?.instance?.version.graph);
+  return Boolean(parsed.ok && task?.stepKey && returnsToProponent(parsed.graph, task.stepKey, outcome));
 }
 
 function unansweredRows(schema: unknown, data: unknown): number {

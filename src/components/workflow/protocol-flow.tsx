@@ -343,7 +343,16 @@ export async function TaskForm({
       </label>
     </>
   );
-  if (signOff) return <SignOffForm signOff={signOff}>{body}</SignOffForm>;
+  if (signOff) {
+    const returnOutcomes = Object.entries(task.outcomeHints)
+      .filter(([, hint]) => hint?.returns)
+      .map(([key]) => key);
+    return (
+      <SignOffForm signOff={signOff} returnOutcomes={returnOutcomes}>
+        {body}
+      </SignOffForm>
+    );
+  }
   return (
     <ActionForm action={completeTaskAction} className="rec-card rec-stack" submitLabel={screening ? "Submit decision" : `Complete ${title}`} busyLabel="Completing…">
       {body}
