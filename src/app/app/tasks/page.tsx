@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { knownRoleView } from "@/lib/role-view";
+import { resolveRoleView } from "@/server/auth/view";
 import { formatManila } from "@/lib/time";
 import { requireUser } from "@/server/session";
 import { inboxFor } from "@/server/workflow/read";
@@ -19,7 +19,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const { scope } = await searchParams;
   const user = await requireUser();
   const jar = await cookies();
-  const view = scope === "all" ? "all" : (knownRoleView(jar.get("activeView")?.value) ?? "proponent");
+  // The same role the sidebar count uses: a cookie for a role this account does not hold falls back.
+  const view = scope === "all" ? "all" : (await resolveRoleView(user.id, jar.get("activeView")?.value)).view;
   const tasks = await inboxFor(user.id, view);
   return (
     <article className="rec-stack">
