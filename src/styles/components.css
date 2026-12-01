@@ -3256,6 +3256,21 @@ a.rec-ready__item:hover .body-sm { text-decoration: underline; }
 .rec-decision--return:has(input:checked) { border-color: var(--warning); background: var(--warning-soft); }
 .rec-decision--accept:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
 .rec-decision:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Screening tab: the checklist and sign-off beside the document viewer. */
+.rec-screen-split { display: grid; gap: var(--space-6); }
+.rec-screen-split__main { min-width: 0; }
+.rec-screen-viewer { min-width: 0; }
+.rec-screen-viewer__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
+.rec-screen-viewer__pick { flex: 1 1 220px; min-width: 0; }
+.rec-screen-viewer__pick .rec-select { width: 100%; }
+.rec-screen-viewer__frame { min-height: 420px; height: 70vh; }
+@media (min-width: 1024px) {
+  .rec-screen-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .rec-screen-viewer { position: sticky; top: var(--space-4); }
+  .rec-screen-viewer__frame { height: calc(100vh - 200px); }
+}
+.rec-receipt__view { padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap; }
+
 /* Screening tab: the study details and F-26 as a checklist. */
 .rec-receipt__details {
   margin: 0;

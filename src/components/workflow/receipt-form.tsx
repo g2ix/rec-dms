@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { SignatureSlot } from "@/components/forms/signature-field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { registerAutosaveFlusher } from "@/lib/forms/flush-registry";
-import { RECEIPT_FIELDS } from "@/lib/workflow/screening";
+import { selectScreeningDoc, setReceiptRemaining } from "@/lib/workflow/receipt-store";
+import { RECEIPT_FIELDS, RECEIPT_ROW_DOCS } from "@/lib/workflow/screening";
 import type { ReceiptView } from "@/server/screening/receipt";
 import { saveFieldAction } from "@/server/forms/actions";
 
@@ -90,6 +91,8 @@ export function ReceiptForm({ receipt }: { receipt: ReceiptView }) {
   }
 
   const answered = rows.filter((row) => row.choice).length;
+  useEffect(() => setReceiptRemaining(rows.length - answered), [rows.length, answered]);
+  useEffect(() => () => setReceiptRemaining(null), []);
   const suggestedCount = rows.filter((row) => row.suggested).length;
   const typeLabel = receipt.submissionTypes.find((option) => option.value === type)?.label ?? "Not set";
   const detected = type !== "" && type === receipt.detectedType;
@@ -189,6 +192,19 @@ export function ReceiptForm({ receipt }: { receipt: ReceiptView }) {
               <span className="rec-receipt__label body-sm">
                 {row.label}
                 {row.suggested ? <span className="caption rec-muted"> · suggested</span> : null}
+                {RECEIPT_ROW_DOCS[row.id] ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="rec-link rec-receipt__view caption"
+                      aria-label={`View the document for item ${row.code}`}
+                      onClick={() => selectScreeningDoc(RECEIPT_ROW_DOCS[row.id]!)}
+                    >
+                      View
+                    </button>
+                  </>
+                ) : null}
               </span>
               <span className="rec-receipt__choices" role="radiogroup" aria-label={`Item ${row.code}`}>
                 {CHOICES.map((option) => (
@@ -225,17 +241,21 @@ export function ReceiptForm({ receipt }: { receipt: ReceiptView }) {
 
       <div className="rec-stack">
         <span className="label">Received by</span>
-        {answered < rows.length && !signed ? (
-          <p className="body-sm rec-muted">Answer every item, then sign here. The date of your signature is recorded for you.</p>
-        ) : (
+        {signed ? (
           <>
-            {signed ? <p className="caption rec-muted">Changing an answer now voids the signature, and you sign again.</p> : null}
             <div className="rec-sign">
               {receipt.signatures.map((slot) => (
-                <SignatureSlot key={slot.fieldPath} slot={slot} signing={receipt.signing} />
+                <SignatureSlot key={slot.fieldPath} slot={slot} signing={null} />
               ))}
             </div>
+            <p className="caption rec-muted">Changing an answer now voids the signature, and you sign again when you sign off.</p>
           </>
+        ) : (
+          <p className="body-sm rec-muted">
+            {answered < rows.length
+              ? `${rows.length - answered} item${rows.length - answered === 1 ? "" : "s"} left. You sign when you sign off below; the date is recorded for you.`
+              : "Ready. You sign when you sign off below; the date is recorded for you."}
+          </p>
         )}
       </div>
     </section>

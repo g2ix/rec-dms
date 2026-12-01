@@ -10,6 +10,28 @@ export const RECEIPT_FIELDS = {
   receivedDate: "received_date",
 } as const;
 
+/**
+ * The document each F-26 row is checked against, as a viewer key: an upload kind or a form code.
+ * Rows 5 to 10 (ICF, assent form, instrument and its permission, CVs) are appendices of the
+ * manuscript, so they open it. Row 12 (fee) opens the payment receipt when one was uploaded; row
+ * 13 (amendments) has no document of its own.
+ */
+export const RECEIPT_ROW_DOCS: Record<string, string> = {
+  p1: "upload:COVER_LETTER",
+  p2: "form:F-27",
+  p3: "form:F-28",
+  p4: "upload:MANUSCRIPT",
+  p5: "upload:MANUSCRIPT",
+  p6: "upload:MANUSCRIPT",
+  p7: "upload:MANUSCRIPT",
+  p8: "upload:MANUSCRIPT",
+  p9: "upload:MANUSCRIPT",
+  p10: "upload:MANUSCRIPT",
+  p11: "form:F-30",
+  p12: "upload:FEE_RECEIPT",
+  p14: "upload:SUPPORTING",
+};
+
 /** What the prefill writes as the reason on a row it suggested; staff confirming the row clears it. */
 export const SUGGESTED_REASON = "Suggested from the submission";
 

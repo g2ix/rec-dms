@@ -17,6 +17,7 @@ import {
   validationIssues,
 } from "@/server/workflow/definitions";
 import { claimTask, completeTask, declareConflict, migrateInstance, reassignTask, requestExtension, setMigrationAllowed } from "@/server/workflow/engine";
+import { completeInputFromForm } from "@/server/workflow/complete-input";
 import { removeHoliday, saveHoliday } from "@/server/workflow/holidays";
 import { protocolResult, taskResult } from "@/server/workflow/result";
 
@@ -106,28 +107,7 @@ export async function completeTaskAction(formData: FormData): Promise<ActionOutc
     const taskId = z.string().uuid().parse(formData.get("taskId"));
     const protocolId = z.string().uuid().parse(formData.get("protocolId"));
     await authorize(user, "task.complete", { type: "task", id: taskId });
-    const reviewers = formData.getAll("reviewerUserId").map(String).filter((id) => z.string().uuid().safeParse(id).success);
-    const reviewerSlots: Record<string, string> = {};
-    for (const [name, value] of formData.entries()) {
-      if (!name.startsWith("reviewerSlot:")) continue;
-      const id = String(value);
-      if (z.string().uuid().safeParse(id).success) reviewerSlots[name.slice("reviewerSlot:".length)] = id;
-    }
-    const text = (name: string) => String(formData.get(name) ?? "").trim() || null;
-    // The engine checks who may set the panel, and only when the outcome completes the step.
-    const panelId = text("panelId");
-    await completeTask(taskId, user.id, {
-      panelId: panelId ? z.string().uuid().parse(panelId) : null,
-      outcome: text("outcome"),
-      comment: text("comment"),
-      reviewerUserIds: reviewers,
-      reviewerSlots,
-      newDueAt: text("newDueAt"),
-      meetingDate: text("meetingDate"),
-      noteToReviewers: text("noteToReviewers"),
-      reviewDueDate: text("reviewDueDate"),
-      feeOverrideReason: text("feeOverrideReason"),
-    });
+    await completeTask(taskId, user.id, completeInputFromForm(formData));
     revalidatePath(`/app/protocols/${protocolId}`);
     revalidatePath(`/app/protocols/${protocolId}/forms`);
     revalidatePath("/app/tasks");

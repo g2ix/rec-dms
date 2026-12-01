@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/ui/action-result";
 import { BusyButton } from "@/components/ui/busy-button";
 import { TaskCommentList } from "@/components/workflow/task-comments";
 import { ReturnNotes } from "@/components/workflow/return-notes";
+import { SignOffForm, type SignOff } from "@/components/workflow/sign-off-form";
 import { isScreeningTask } from "@/lib/workflow/screening";
 import { listPanels } from "@/server/protocols/read";
 import { returnNotesPanel } from "@/server/revision/notes";
@@ -149,7 +150,18 @@ async function meetingDefault(protocolId: string): Promise<string | undefined> {
   return rule ? nextMeeting(manilaDay(new Date()), rule) : undefined;
 }
 
-export async function TaskForm({ protocolId, task, unclaimed }: { protocolId: string; task: MineTask; unclaimed: boolean }) {
+export async function TaskForm({
+  protocolId,
+  task,
+  unclaimed,
+  signOff,
+}: {
+  protocolId: string;
+  task: MineTask;
+  unclaimed: boolean;
+  /** On the Screening tab: the decision also signs F-26. */
+  signOff?: SignOff;
+}) {
   const step = task.step;
   if (!step) return null;
   const side = task.side;
@@ -178,8 +190,8 @@ export async function TaskForm({ protocolId, task, unclaimed }: { protocolId: st
       </form>
     );
   }
-  return (
-    <ActionForm action={completeTaskAction} className="rec-card rec-stack" submitLabel={screening ? "Submit decision" : `Complete ${title}`} busyLabel="Completing…">
+  const body = (
+    <>
       <input type="hidden" name="taskId" value={task.id} />
       <input type="hidden" name="protocolId" value={protocolId} />
       {task.slot && !redesignate ? <p className="body-sm">Your slot: {task.slot.label}</p> : null}
@@ -329,6 +341,12 @@ export async function TaskForm({ protocolId, task, unclaimed }: { protocolId: st
           <span className="rec-field__help">A general message that goes with your decision. Comments on a specific section go in the box above.</span>
         ) : null}
       </label>
+    </>
+  );
+  if (signOff) return <SignOffForm signOff={signOff}>{body}</SignOffForm>;
+  return (
+    <ActionForm action={completeTaskAction} className="rec-card rec-stack" submitLabel={screening ? "Submit decision" : `Complete ${title}`} busyLabel="Completing…">
+      {body}
     </ActionForm>
   );
 }

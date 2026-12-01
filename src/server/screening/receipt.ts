@@ -39,6 +39,68 @@ export type ScreeningDetails = {
   workflowName: string;
 };
 
+export type ScreeningDoc = {
+  /** Viewer keys: its own, plus "upload:<KIND>" / "form:<CODE>" for the first of its kind. */
+  keys: string[];
+  label: string;
+  detail: string;
+  group: "Files" | "Forms";
+  source: { type: "file"; fileId: string; fileName: string; mime: string } | { type: "form"; instanceId: string };
+};
+
+const FILE_LABEL: Record<string, string> = {
+  MANUSCRIPT: "Research proposal / manuscript",
+  COVER_LETTER: "Cover letter",
+  SUPPORTING: "Supporting file",
+  FEE_RECEIPT: "Payment receipt",
+};
+const FILE_ORDER = ["MANUSCRIPT", "COVER_LETTER", "SUPPORTING", "FEE_RECEIPT"];
+
+/** The files and forms of the version being screened, for the viewer beside the checklist. */
+export async function screeningDocuments(versionId: string): Promise<ScreeningDoc[]> {
+  const [files, forms] = await Promise.all([
+    prisma.storedFile.findMany({
+      where: { protocolVersionId: versionId, scanStatus: { not: "INFECTED" }, NOT: { kind: { in: ["GENERATED_PDF", "GENERATED_DOCX", "SIGNATURE_IMAGE", "TEMPLATE"] } } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, kind: true, originalName: true, mime: true },
+    }),
+    prisma.formInstance.findMany({
+      where: { ownerType: "PROTOCOL_VERSION", ownerId: versionId, filledByMemberId: null, formDefinition: { code: { not: RECEIPT_FORM } } },
+      select: { id: true, formDefinition: { select: { code: true, title: true } } },
+    }),
+  ]);
+  const seen = new Set<string>();
+  const fileDocs: ScreeningDoc[] = [...files]
+    .sort((a, b) => rank(a.kind) - rank(b.kind))
+    .map((file) => {
+      const alias = `upload:${file.kind}`;
+      const keys = [`file:${file.id}`, ...(seen.has(alias) ? [] : [alias])];
+      seen.add(alias);
+      return {
+        keys,
+        label: FILE_LABEL[file.kind] ?? file.kind,
+        detail: file.originalName,
+        group: "Files" as const,
+        source: { type: "file" as const, fileId: file.id, fileName: file.originalName, mime: file.mime },
+      };
+    });
+  const formDocs: ScreeningDoc[] = forms
+    .sort((a, b) => a.formDefinition.code.localeCompare(b.formDefinition.code, undefined, { numeric: true }))
+    .map((form) => ({
+      keys: [`form:${form.formDefinition.code}`],
+      label: form.formDefinition.code,
+      detail: form.formDefinition.title,
+      group: "Forms" as const,
+      source: { type: "form" as const, instanceId: form.id },
+    }));
+  return [...fileDocs, ...formDocs];
+}
+
+function rank(kind: string): number {
+  const index = FILE_ORDER.indexOf(kind);
+  return index === -1 ? FILE_ORDER.length : index;
+}
+
 type Flow = NonNullable<Awaited<ReturnType<typeof protocolFlow>>>;
 export type ScreeningTask = Flow["mine"][number];
 

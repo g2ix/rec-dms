@@ -81,6 +81,7 @@ export function ActionForm({
   variant = "primary",
   className,
   children,
+  submitDisabled = false,
 }: {
   action: (formData: FormData) => Promise<ActionOutcome>;
   submitLabel: React.ReactNode;
@@ -88,6 +89,7 @@ export function ActionForm({
   variant?: React.ComponentProps<typeof BusyButton>["variant"];
   className?: string;
   children?: React.ReactNode;
+  submitDisabled?: boolean;
 }) {
   const show = useActionResult();
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export function ActionForm({
           {error}
         </p>
       ) : null}
-      <BusyButton type="submit" variant={variant} busy={pending} busyLabel={busyLabel}>
+      <BusyButton type="submit" variant={variant} busy={pending} busyLabel={busyLabel} disabled={submitDisabled}>
         {submitLabel}
       </BusyButton>
     </form>

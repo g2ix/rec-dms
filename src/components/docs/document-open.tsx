@@ -124,32 +124,14 @@ export function OpenDocumentHref({
   }
 
   const fetchBlob = useCallback(async (): Promise<DocumentViewerDoc | null> => {
-    const probeUrl = `${href}${href.includes("?") ? "&" : "?"}probe=1`;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      const probe = await fetch(probeUrl);
-      if (probe.status === 202) {
-        await wait(3_000);
-        continue;
-      }
-      if (!probe.ok) {
-        setMessage("The PDF could not be prepared.");
-        return null;
-      }
-      const file = await fetch(href);
-      if (!file.ok) {
-        setMessage("The PDF could not be downloaded.");
-        return null;
-      }
-      const blob = await file.blob();
-      revoke();
-      const url = URL.createObjectURL(blob);
-      blobUrl.current = url;
-      const name = fileNameFrom(file) ?? fileName;
-      const type = blob.type || mime;
-      return { url, fileName: name, mime: type, protocolCode };
+    const result = await fetchGeneratedDocument(href, fileName, mime);
+    if (!result.ok) {
+      setMessage(result.message);
+      return null;
     }
-    setMessage("The PDF is still being prepared. Try again in a minute.");
-    return null;
+    revoke();
+    blobUrl.current = result.doc.url;
+    return { ...result.doc, protocolCode };
   }, [href, fileName, mime, protocolCode]);
 
   async function run() {
@@ -210,6 +192,31 @@ export function OpenDocumentHref({
       />
     </div>
   );
+}
+
+/**
+ * Waits while a same-origin generated document (a form PDF) is being prepared, then fetches it as
+ * a blob URL. The caller revokes the URL when it is replaced.
+ */
+export async function fetchGeneratedDocument(
+  href: string,
+  fileName = "document.pdf",
+  mime = "application/pdf",
+): Promise<{ ok: true; doc: DocumentViewerDoc } | { ok: false; message: string }> {
+  const probeUrl = `${href}${href.includes("?") ? "&" : "?"}probe=1`;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const probe = await fetch(probeUrl);
+    if (probe.status === 202) {
+      await wait(3_000);
+      continue;
+    }
+    if (!probe.ok) return { ok: false, message: "The PDF could not be prepared." };
+    const file = await fetch(href);
+    if (!file.ok) return { ok: false, message: "The PDF could not be downloaded." };
+    const blob = await file.blob();
+    return { ok: true, doc: { url: URL.createObjectURL(blob), fileName: fileNameFrom(file) ?? fileName, mime: blob.type || mime } };
+  }
+  return { ok: false, message: "The PDF is still being prepared. Try again in a minute." };
 }
 
 function fileNameFrom(response: Response): string | null {
