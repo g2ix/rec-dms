@@ -14,7 +14,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { requireUser } from "@/server/session";
 import { signField } from "@/server/signatures/sign";
-import { confirmSigningStepUp } from "@/server/stepup";
+import { confirmStepUpForRequest, hasStepUpCredentials, stepUpFieldsFromForm } from "@/server/auth/stepup-request";
 import { completeInputFromForm } from "@/server/workflow/complete-input";
 import { completeTask } from "@/server/workflow/engine";
 import { taskResult } from "@/server/workflow/result";
@@ -44,13 +44,8 @@ export async function signOffScreeningAction(formData: FormData): Promise<Action
     if (!live && !(await isReturn(taskId, outcome))) {
       const left = unansweredRows(copy.formDefinition.schema, copy.data);
       if (left > 0) throw new AppError("INCOMPLETE", `Answer the ${left} remaining F-26 item${left === 1 ? "" : "s"} before you sign.`, 400);
-      const text = (name: string) => String(formData.get(name) ?? "").trim() || undefined;
-      const password = text("password");
-      const code = text("code");
-      const totp = text("totp");
-      if (totp || (user.passwordHash ? password : code)) {
-        await confirmSigningStepUp({ userId: user.id, password, code, totp });
-      }
+      const fields = stepUpFieldsFromForm(formData);
+      if (hasStepUpCredentials(fields, Boolean(user.passwordHash))) await confirmStepUpForRequest(user.id, fields);
       await signField({ formInstanceId: copy.id, fieldPath, userId: user.id, meta: await auditRequestMeta({ fieldPath }) });
     }
 

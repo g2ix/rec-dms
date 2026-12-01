@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 import { audit, diffOf } from "@/server/audit";
 import { rateLimiter } from "@/server/auth/rate-limit";
 import { newTotpSecret, openSecret, sealSecret, totpCodeMatches, totpQrSvg, totpUri } from "@/server/auth/totp";
+import { trustAfterFullCheck } from "@/server/auth/stepup-request";
 import { totpNextPath } from "@/server/auth/totp-gate";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/session";
@@ -81,7 +82,7 @@ export type TotpChallengeResult =
   | { status: "locked" }
   | { status: "not-enrolled" };
 
-export async function challengeTotpAction(code: string, next: string): Promise<TotpChallengeResult> {
+export async function challengeTotpAction(code: string, next: string, trust = false): Promise<TotpChallengeResult> {
   const user = await requireUser({ totp: false });
   if (!user.totpSecret) return { status: "not-enrolled" };
   const hit = await rateLimiter.hit(`totp-challenge:${user.id}`, TOTP_CHALLENGE_LIMIT.limit, TOTP_CHALLENGE_LIMIT.windowMs);
@@ -91,6 +92,8 @@ export async function challengeTotpAction(code: string, next: string): Promise<T
   if (!parsed.success || !secret || !totpCodeMatches(secret, parsed.data)) {
     return { status: "mismatch", locked: hit.remaining === 0 };
   }
+  // A passed check renews this device's trust, or trusts it when the person ticked the box.
+  await trustAfterFullCheck(user.id, trust === true);
   await rememberSession(user.id);
   return { status: "ok", next: totpNextPath(next) };
 }

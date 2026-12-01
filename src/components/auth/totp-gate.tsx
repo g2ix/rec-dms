@@ -4,7 +4,10 @@ import { Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { cleanTotpCode, TOTP_CHALLENGE_LIMIT, TOTP_CODE_LENGTH, TOTP_PATH } from "@/lib/totp-challenge";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { Checkbox } from "@/components/ui/checkbox";
 import { signOutAction } from "@/server/auth/actions";
+import { passkeyConfirmOptionsAction, passTotpWithDeviceAction, passTotpWithPasskeyAction } from "@/server/auth/device-actions";
 import { challengeTotpAction } from "@/server/auth/totp-actions";
 
 type Phase = "idle" | "verifying" | "closing";
@@ -26,12 +29,19 @@ export function TotpGate({
   roles,
   name,
   role,
+  trusted = false,
+  hasPasskey = false,
+  recheckDays = 90,
 }: {
   background: React.ReactNode;
   next: string;
   roles: string;
   name: string;
   role: string;
+  /** This browser is a trusted device: the check passes without a code. */
+  trusted?: boolean;
+  hasPasskey?: boolean;
+  recheckDays?: number;
 }) {
   const router = useRouter();
   const titleId = useId();
@@ -46,7 +56,10 @@ export function TotpGate({
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [lostOpen, setLostOpen] = useState(false);
+  const [trust, setTrust] = useState(false);
+  const [passing, setPassing] = useState(trusted);
 
+  const [passkeyOk] = useState(() => typeof window !== "undefined" && browserSupportsWebAuthn());
   const locked = lockedUntil !== null;
   const busy = phase !== "idle";
 
@@ -86,6 +99,49 @@ export function TotpGate({
     return () => window.clearInterval(timer);
   }, [lockedUntil]);
 
+  function finish(target: string) {
+    setPhase("closing");
+    window.setTimeout(
+      () => {
+        router.replace(target);
+        // The signed-in layout is shared with the target page, so draw it again without the check.
+        router.refresh();
+      },
+      prefersReducedMotion() ? 120 : 240,
+    );
+  }
+
+  // A trusted device passes the check by itself until its trust is due again.
+  useEffect(() => {
+    if (!trusted) return;
+    let live = true;
+    void passTotpWithDeviceAction(next).then((result) => {
+      if (!live) return;
+      if (result.ok) finish(result.next);
+      else setPassing(false);
+    });
+    return () => {
+      live = false;
+    };
+    // finish only reads the router.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trusted, next]);
+
+  async function confirmWithPasskey() {
+    setError(null);
+    setPhase("verifying");
+    try {
+      const start = await passkeyConfirmOptionsAction();
+      if (!start.ok) throw new Error(start.message);
+      const answer = await startAuthentication({ optionsJSON: start.options });
+      const result = await passTotpWithPasskeyAction(answer, next, trust);
+      if (!result.ok) throw new Error(result.message);
+      finish(result.next);
+    } catch (problem) {
+      rejected(problem instanceof Error && problem.message ? problem.message : "The passkey was not used. Enter the code instead.");
+    }
+  }
+
   function lock() {
     setDigits(EMPTY);
     setError(null);
@@ -109,17 +165,9 @@ export function TotpGate({
     setPhase("verifying");
     setError(null);
     try {
-      const result = await challengeTotpAction(code, next);
+      const result = await challengeTotpAction(code, next, trust);
       if (result.status === "ok") {
-        setPhase("closing");
-        window.setTimeout(
-          () => {
-            router.replace(result.next);
-            // The signed-in layout is shared with the target page, so draw it again without the check.
-            router.refresh();
-          },
-          prefersReducedMotion() ? 120 : 240,
-        );
+        finish(result.next);
         return;
       }
       if (result.status === "not-enrolled") {
@@ -252,7 +300,9 @@ export function TotpGate({
                 Confirm it is you
               </h1>
               <p id={introId} className="rec-totp__intro">
-                Enter the 6-digit code from your authenticator app. {roles} need this each time they sign in.
+                {passing
+                  ? "This is a trusted device. Continuing…"
+                  : `Enter the 6-digit code from your authenticator app. ${roles} need this when they sign in on a device they have not trusted.`}
               </p>
             </header>
             <form
@@ -310,6 +360,11 @@ export function TotpGate({
               <p id={hintId} className="rec-totp__hint">
                 The code changes every 30 seconds. Paste works too.
               </p>
+              <Checkbox
+                checked={trust}
+                onChange={(event) => setTrust(event.target.checked)}
+                label={`Trust this device for ${recheckDays} days, so it skips this check`}
+              />
               <button
                 type="submit"
                 className="rec-btn rec-btn--primary rec-totp__submit"
@@ -317,6 +372,11 @@ export function TotpGate({
               >
                 Verify and continue
               </button>
+              {hasPasskey && passkeyOk ? (
+                <button type="button" className="rec-btn rec-btn--secondary rec-totp__submit" disabled={busy || locked} onClick={() => void confirmWithPasskey()}>
+                  Use a passkey instead
+                </button>
+              ) : null}
             </form>
           </div>
           <footer className="rec-totp__foot">

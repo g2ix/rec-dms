@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import Google from "next-auth/providers/google";
 import Nodemailer from "next-auth/providers/nodemailer";
 import { normalizeEmail } from "@/lib/email";
@@ -17,7 +18,9 @@ import { authConfig } from "@/server/auth.config";
 import { clearLinkIntent, readLinkIntent } from "@/server/auth/link-intent";
 import { claimUnlinkedProviderAccount, findOrStartSelfMerge } from "@/server/auth/linking";
 import { clientIp, rateLimiter, SIGN_IN_LIMIT } from "@/server/auth/rate-limit";
+import { verifyPasskey } from "@/server/auth/passkeys";
 import { authenticatePassword } from "@/server/auth/register";
+import { relyingParty, takeChallenge } from "@/server/auth/stepup-request";
 import { ensureVerifiedEmail } from "@/server/auth/users";
 import { isCommitteeStaff } from "@/server/authz/staff";
 
@@ -85,6 +88,34 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       },
     }),
+    // Sign in with a passkey: the browser's answer to the challenge kept in a sealed cookie.
+    Credentials({
+      id: "passkey",
+      name: "Passkey",
+      credentials: { response: { type: "text" } },
+      async authorize(credentials, request) {
+        const headerList = new Headers(request?.headers);
+        const hit = await rateLimiter.hit(`signin:${clientIp(headerList)}`, SIGN_IN_LIMIT.limit, SIGN_IN_LIMIT.windowMs);
+        if (!hit.ok) return null;
+        try {
+          const response = JSON.parse(String(credentials?.response ?? "")) as AuthenticationResponseJSON;
+          const { userId } = await verifyPasskey(prisma, {
+            rp: await relyingParty(),
+            challenge: await takeChallenge("sign-in", null),
+            response,
+          });
+          const user = await prisma.user.findUnique({ where: { id: userId } });
+          if (!user || user.status === "SUSPENDED" || user.status === "MERGED" || user.mergedIntoId) return null;
+          return { id: user.id, email: user.email ?? undefined };
+        } catch (error) {
+          await recordAudit(
+            { action: AuditAction.signInFailed, entityType: "user", entityId: "passkey", meta: { reason: error instanceof Error ? error.message : "passkey" } },
+            headerList,
+          );
+          return null;
+        }
+      },
+    }),
   ],
   callbacks: {
     ...authConfig.callbacks,
@@ -97,7 +128,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         const signedInEmail = typeof user.email === "string" ? normalizeEmail(user.email) : null;
         let view: string | null = null;
-        if (account && account.provider !== "credentials" && account.providerAccountId) {
+        if (account && account.provider !== "credentials" && account.provider !== "passkey" && account.providerAccountId) {
           const linked = await prisma.account.findUnique({
             where: {
               provider_providerAccountId: {
@@ -153,7 +184,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     async signIn({ user, account, profile, email }) {
-      if (account?.provider !== "credentials") {
+      if (account?.provider !== "credentials" && account?.provider !== "passkey") {
         const headerList = await headers();
         const hit = await rateLimiter.hit(
           `signin:${clientIp(headerList)}`,
@@ -177,7 +208,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       const intent = await readLinkIntent();
-      if (intent && account && account.provider !== "credentials") {
+      if (intent && account && account.provider !== "credentials" && account.provider !== "passkey") {
         const owner = await prisma.account.findUnique({
           where: {
             provider_providerAccountId: {

@@ -1,6 +1,8 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { signTotpCookie } from "@/lib/totp-cookie";
 import { z } from "zod";
 import { AuditAction } from "@/lib/audit-log";
 import { knownRoleView } from "@/lib/role-view";
@@ -56,6 +58,32 @@ function authErrorPath(value: string): string {
 
 export async function signOutAction() {
   await signOut({ redirectTo: "/sign-in" });
+}
+
+/**
+ * Sign in with a passkey (fingerprint, face or screen lock). A passkey is a strong check on its
+ * own, so the post-sign-in authenticator check is passed too.
+ */
+export async function signInWithPasskeyAction(response: string, callbackUrl: string): Promise<{ ok: false; error: string }> {
+  try {
+    const landed = await signIn("passkey", { response, redirect: false, redirectTo: "/app" });
+    if (isAuthErrorRedirect(landed)) return { ok: false, error: "That passkey did not sign you in. Try again or use another way." };
+    const credentialId = z.object({ id: z.string().min(1) }).parse(JSON.parse(response)).id;
+    const key = await prisma.passkey.findUnique({ where: { credentialId }, select: { userId: true } });
+    if (!key) return { ok: false, error: "That passkey is not on any account." };
+    (await cookies()).set("recdms_totp", await signTotpCookie(key.userId, env.AUTH_SECRET), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 12 * 60 * 60,
+    });
+    await redirectToStartPage(callbackUrl, await startRoleOf(key.userId));
+    return { ok: false, error: "Signed in." };
+  } catch (error) {
+    if (isNextRedirect(error)) throw error;
+    return { ok: false, error: "That passkey did not sign you in. Try again or use another way." };
+  }
 }
 
 export async function signInWithGoogle(_prev: ActionState, formData: FormData): Promise<ActionState> {

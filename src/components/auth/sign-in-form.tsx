@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, KeyRound } from "lucide-react";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { GoogleMark } from "@/components/auth/google-mark";
 import { Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { magicLinkLifetime } from "@/lib/magic-link";
-import { sendMagicLink, signInWithGoogle, signInWithPassword } from "@/server/auth/actions";
+import { sendMagicLink, signInWithGoogle, signInWithPasskeyAction, signInWithPassword } from "@/server/auth/actions";
+import { passkeySignInOptionsAction } from "@/server/auth/device-actions";
 import type { ActionState } from "@/server/action-state";
 
 const SENT_EMAIL_KEY = "recdms.signin.email";
@@ -27,6 +29,43 @@ function InlineError({ message }: { message?: string }) {
 
 function errorOf(state: ActionState): string | undefined {
   return state?.error;
+}
+
+/** Sign in with a passkey saved on this device: fingerprint, face or screen lock, no email. */
+function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
+  const [supported, setSupported] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const [pending, startTransition] = useTransition();
+  useEffect(() => setSupported(browserSupportsWebAuthn()), []);
+  if (!supported) return null;
+  function start() {
+    setError(undefined);
+    startTransition(async () => {
+      const options = await passkeySignInOptionsAction();
+      if (!options.ok) {
+        setError(options.message);
+        return;
+      }
+      let answer;
+      try {
+        answer = await startAuthentication({ optionsJSON: options.options });
+      } catch {
+        setError("No passkey was used. Pick one on this device, or sign in another way.");
+        return;
+      }
+      const result = await signInWithPasskeyAction(JSON.stringify(answer), callbackUrl);
+      if (result?.error) setError(result.error);
+    });
+  }
+  return (
+    <div>
+      <button className="rec-btn signin-google" type="button" onClick={start} disabled={pending} aria-busy={pending || undefined}>
+        <Icon icon={KeyRound} size={18} />
+        <span>{pending ? "Waiting for your device…" : "Sign in with a passkey"}</span>
+      </button>
+      <InlineError message={error} />
+    </div>
+  );
 }
 
 export function SignInForm({
@@ -109,6 +148,7 @@ export function SignInForm({
         </button>
         <InlineError message={errorOf(googleState)} />
       </form>
+      <PasskeySignIn callbackUrl={callbackUrl} />
       <p className="signin-hint">
         {googleEnabled
           ? "Use any Google account. USC students and staff: use your @usc.edu.ph account. Other accounts wait for an administrator to approve them."

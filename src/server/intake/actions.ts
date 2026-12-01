@@ -11,7 +11,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { auditRequestMeta } from "@/server/audit";
 import { saveIntakeSection, setAgreement, withdrawIntakeSigning, type IntakeSaveSuccess } from "@/server/intake/service";
 import { signIntakeForms } from "@/server/intake/signing";
-import { confirmSigningStepUp } from "@/server/stepup";
+import { confirmStepUpForRequest, hasStepUpCredentials, stepUpFieldsSchema } from "@/server/auth/stepup-request";
 import { protocolResult } from "@/server/workflow/result";
 import { studyPatchSchema, updateStudyFields } from "@/server/protocols/details";
 import { generatedFormPreview, type GeneratedForm } from "@/server/intake/page";
@@ -68,11 +68,8 @@ export async function setAgreementAction(input: unknown): Promise<{ ok: true; ag
   }
 }
 
-const signSchema = z.object({
+const signSchema = stepUpFieldsSchema.extend({
   protocolId: z.string().uuid(),
-  password: z.string().optional(),
-  code: z.string().optional(),
-  totp: z.string().optional(),
 });
 
 /**
@@ -86,9 +83,7 @@ export async function signIntakeFormsAction(
     const user = await requireUser();
     const parsed = signSchema.parse(input);
     await authorize(user, "protocol.edit", { type: "protocol", id: parsed.protocolId });
-    if (parsed.totp !== undefined || (!user.passwordHash ? parsed.code : parsed.password)) {
-      await confirmSigningStepUp({ userId: user.id, password: parsed.password, code: parsed.code, totp: parsed.totp });
-    }
+    if (hasStepUpCredentials(parsed, Boolean(user.passwordHash))) await confirmStepUpForRequest(user.id, parsed);
     const meta = await auditRequestMeta({});
     const { signed } = await signIntakeForms({ protocolId: parsed.protocolId, userId: user.id, meta });
     const codes = signed.map((item) => item.code).join(" and ");

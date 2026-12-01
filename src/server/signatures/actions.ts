@@ -13,14 +13,12 @@ import { AppError } from "@/server/errors";
 import { requireUser } from "@/server/session";
 import { signField } from "@/server/signatures/sign";
 import { saveSignatureImage } from "@/server/signatures/store";
-import { confirmSigningStepUp, contactEmail } from "@/server/stepup";
+import { confirmStepUpForRequest, hasStepUpCredentials, stepUpFieldsSchema } from "@/server/auth/stepup-request";
+import { contactEmail } from "@/server/stepup";
 
-const signSchema = z.object({
+const signSchema = stepUpFieldsSchema.extend({
   instanceId: z.string().uuid(),
   fieldPath: z.string().min(1).max(240),
-  password: z.string().optional(),
-  code: z.string().optional(),
-  totp: z.string().optional(),
 });
 
 async function protocolForInstance(instanceId: string): Promise<string> {
@@ -76,14 +74,7 @@ export async function signFieldAction(
     const parsed = signSchema.parse(input);
     const protocolId = await protocolForInstance(parsed.instanceId);
     await authorize(user, "protocol.view", { type: "protocol", id: protocolId });
-    if (parsed.totp !== undefined || (!user.passwordHash ? parsed.code : parsed.password)) {
-      await confirmSigningStepUp({
-        userId: user.id,
-        password: parsed.password,
-        code: parsed.code,
-        totp: parsed.totp,
-      });
-    }
+    if (hasStepUpCredentials(parsed, Boolean(user.passwordHash))) await confirmStepUpForRequest(user.id, parsed);
     const meta = await auditRequestMeta({ fieldPath: parsed.fieldPath });
     await signField({
       formInstanceId: parsed.instanceId,

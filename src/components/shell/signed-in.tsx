@@ -10,7 +10,10 @@ import { EMPTY_NAV_CAPABILITIES, ROLE_LABEL, type NavCapabilities } from "@/comp
 import { PagePlaceholder } from "@/components/shell/page-placeholder";
 import { redirect } from "next/navigation";
 import { TOTP_PATH, totpCheckPending, totpNextPath, totpRequiredRoles } from "@/server/auth/totp-gate";
+import { devicePolicy, deviceStanding } from "@/server/auth/device";
+import { DEVICE_COOKIE } from "@/server/auth/stepup-request";
 import { resolveRoleView } from "@/server/auth/view";
+import { prisma } from "@/server/db";
 import {
   canEditForms,
   canEditHolidays,
@@ -63,9 +66,17 @@ export async function SignedInChrome({
     // The authenticator check: draw the shell for the page the person was heading to, with a
     // skeleton in place of the page. Nothing below loads counts, admin facts or page data.
     const next = totpNextPath(new URLSearchParams(headerList.get("x-rec-search") ?? "").get("next"));
+    const [standing, passkeys, policy] = await Promise.all([
+      deviceStanding(prisma, user.id, jar.get(DEVICE_COOKIE)?.value),
+      prisma.passkey.count({ where: { userId: user.id } }),
+      devicePolicy(prisma),
+    ]);
     return (
       <TotpGate
         next={next}
+        trusted={standing.trusted}
+        hasPasskey={passkeys > 0}
+        recheckDays={policy.recheckDays}
         roles={totpRequiredRoles()}
         name={user.displayName}
         role={ROLE_LABEL[roleView]}

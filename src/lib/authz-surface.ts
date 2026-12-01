@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const IDENTITY_FILES = new Set(["src/server/auth/actions.ts", "src/server/auth/totp-actions.ts"]);
+// The person's own sign-in and confirmation: each acts only on the signed-in account (or, for the
+// passkey sign-in start, on no account yet).
+const IDENTITY_FILES = new Set(["src/server/auth/actions.ts", "src/server/auth/totp-actions.ts", "src/server/auth/device-actions.ts"]);
 
 const SELF_FUNCTIONS = new Set([
   "presenceAction",
