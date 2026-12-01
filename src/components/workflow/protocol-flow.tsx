@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ActionForm } from "@/components/ui/action-result";
 import { BusyButton } from "@/components/ui/busy-button";
 import { TaskCommentList } from "@/components/workflow/task-comments";
 import { ReturnNotes } from "@/components/workflow/return-notes";
-import { ScreeningPanel } from "@/components/workflow/screening-panel";
+import { isScreeningTask } from "@/lib/workflow/screening";
 import { listPanels } from "@/server/protocols/read";
 import { returnNotesPanel } from "@/server/revision/notes";
 import { dueState } from "@/lib/workflow/due";
@@ -79,9 +80,17 @@ export async function ProtocolFlow({
         </ActionForm>
       ) : null}
       {flow.mine.map((task) =>
-        task.step && task.step.type !== "WAIT_PROPONENT" ? (
+        isScreening(task) ? (
+          <article key={task.id} className="rec-card rec-stack">
+            <p className="body">Check the files, confirm the Document Receipt Form (F-26), sign it, and decide on the Screening tab.</p>
+            <div className="rec-actions">
+              <Link className="rec-btn rec-btn--primary" href={`/app/protocols/${protocolId}/screening`}>
+                <span>Open Screening</span>
+              </Link>
+            </div>
+          </article>
+        ) : task.step && task.step.type !== "WAIT_PROPONENT" ? (
           <div key={task.id} className="rec-stack">
-            {isScreening(task) ? <ScreeningPanel protocolId={protocolId} userId={userId} requiredUploads={requiredUploads(flow.steps)} /> : null}
             {(task.assigneeUserId != null || task.shared) && !task.side && !task.redesignate ? (
               <ReturnNotesFor protocolId={protocolId} userId={userId} taskId={task.id} />
             ) : null}
@@ -107,7 +116,7 @@ export async function ProtocolFlow({
 }
 
 /** INTAKE-04: the returner pins comments to sections before choosing a return outcome. */
-async function ReturnNotesFor({ protocolId, userId, taskId }: { protocolId: string; userId: string; taskId: string }) {
+export async function ReturnNotesFor({ protocolId, userId, taskId }: { protocolId: string; userId: string; taskId: string }) {
   const panel = await returnNotesPanel(userId, protocolId);
   if (!panel || panel.taskId !== taskId) return null;
   return <ReturnNotes protocolId={protocolId} anchors={panel.anchors} drafts={panel.drafts} />;
@@ -119,17 +128,12 @@ function isShared(value: unknown): boolean {
 }
 
 /** Uploads the submission step (the first one that asks for files) requires: what screening checks for. */
-function requiredUploads(steps: { uploads?: { kind: string; required?: boolean }[] }[]): string[] {
+export function requiredUploads(steps: { uploads?: { kind: string; required?: boolean }[] }[]): string[] {
   const submission = steps.find((step) => (step.uploads?.length ?? 0) > 0);
   return [...new Set((submission?.uploads ?? []).filter((upload) => upload.required).map((upload) => upload.kind))];
 }
 
-/** A REC Staff step that can either send the protocol back or move it on: the screening of a submission. */
-function isScreening(task: MineTask): boolean {
-  if (!task.shared || task.side || task.redesignate) return false;
-  const hints = Object.values(task.outcomeHints);
-  return hints.some((hint) => hint.returns) && hints.some((hint) => !hint.returns);
-}
+const isScreening = (task: MineTask) => isScreeningTask(task);
 
 function roleOf(value: unknown): string | null {
   const rule = readRule(value);
@@ -137,7 +141,7 @@ function roleOf(value: unknown): string | null {
   return null;
 }
 
-type MineTask = NonNullable<Awaited<ReturnType<typeof protocolFlow>>>["mine"][number];
+export type MineTask = NonNullable<Awaited<ReturnType<typeof protocolFlow>>>["mine"][number];
 
 async function meetingDefault(protocolId: string): Promise<string | undefined> {
   const protocol = await prisma.protocol.findUnique({ where: { id: protocolId }, select: { panel: { select: { code: true } } } });
@@ -145,7 +149,7 @@ async function meetingDefault(protocolId: string): Promise<string | undefined> {
   return rule ? nextMeeting(manilaDay(new Date()), rule) : undefined;
 }
 
-async function TaskForm({ protocolId, task, unclaimed }: { protocolId: string; task: MineTask; unclaimed: boolean }) {
+export async function TaskForm({ protocolId, task, unclaimed }: { protocolId: string; task: MineTask; unclaimed: boolean }) {
   const step = task.step;
   if (!step) return null;
   const side = task.side;

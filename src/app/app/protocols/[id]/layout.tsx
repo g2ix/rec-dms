@@ -10,6 +10,7 @@ import { AppError } from "@/server/errors";
 import { usesIntake } from "@/server/intake/state";
 import { getSubmissionChecklist } from "@/server/protocols/checklist";
 import { protocolHeader } from "@/server/protocols/read";
+import { openScreeningTask } from "@/server/screening/receipt";
 import { requireUser } from "@/server/session";
 
 export default async function ProtocolLayout({
@@ -26,6 +27,7 @@ export default async function ProtocolLayout({
     const proponentView = !header.staff && (header.mine?.role === "PROPONENT" || header.mine?.role === "ADVISER");
     // The forms preview lives on the Intake tab, so the header offers it only on intake versions.
     const intake = proponentView && header.shown ? await usesIntake(prisma, header.shown.id) : false;
+    const screening = header.staff ? Boolean(await openScreeningTask(user.id, id)) : false;
     const page = (
       <article className="rec-stack rec-proto-page">
         <ProtocolCrumb id={id} label={header.protocol.code ?? header.protocol.title} />
@@ -46,7 +48,7 @@ export default async function ProtocolLayout({
             ) : null
           }
         />
-        <ProtocolNav protocolId={id} />
+        <ProtocolNav protocolId={id} screening={screening} />
         <div className="rec-proto-body">
           <div className="rec-proto-body__main rec-stack">{children}</div>
           <SubmissionSidebar protocolId={id} />

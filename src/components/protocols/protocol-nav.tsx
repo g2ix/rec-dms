@@ -19,13 +19,15 @@ export const PROTOCOL_TABS: { href: string; label: string; checklist?: Checklist
 ];
 
 /** Missing required items per tab come from the shared checklist. Tabs it leaves out show no mark. */
-export function ProtocolNav({ protocolId }: { protocolId: string }) {
+export function ProtocolNav({ protocolId, screening = false }: { protocolId: string; screening?: boolean }) {
   const pathname = usePathname();
   const counts: Partial<Record<ChecklistTab, number>> = useChecklistCounts() ?? {};
   const base = `/app/protocols/${protocolId}`;
+  // REC Staff get a Screening tab while a submission waits for them to screen it.
+  const tabs = screening ? [PROTOCOL_TABS[0]!, { href: "/screening", label: "Screening" }, ...PROTOCOL_TABS.slice(1)] : PROTOCOL_TABS;
   return (
     <nav className="rec-proto-nav" aria-label="Protocol">
-      {PROTOCOL_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const href = `${base}${tab.href}`;
         const current = tab.href === "" ? pathname === base : pathname === href || pathname.startsWith(`${href}/`);
         const left = tab.checklist ? counts[tab.checklist] : undefined;

@@ -52,8 +52,8 @@ export async function ScreeningPanel({
   const files = allFiles.filter((file) => !file.kind.startsWith("GENERATED"));
   const present = new Set<string>(files.filter((file) => file.scanStatus !== "INFECTED").map((file) => file.kind));
   const missingUploads = requiredUploads.filter((kind) => !present.has(kind));
+  // F-26 is answered on the Screening tab itself, so it is not listed with the proponents' forms.
   const proponentForms = forms.filter((form) => !STAFF_FORMS.has(form.code));
-  const staffForms = forms.filter((form) => STAFF_FORMS.has(form.code));
   // F-35 and F-36 stay "In progress" until the reviewers fill their part, and intake forms are
   // checked when the proponents submit; flag only missing signatures and forms never started.
   const unfinished = proponentForms.filter(
@@ -73,8 +73,7 @@ export async function ScreeningPanel({
         />
       </div>
       <p className="body-sm rec-muted">
-        Version {version.label}. Open each file and form below. The Document Receipt Form (F-26) is already filled in from what was
-        submitted; confirm or correct it before you decide.
+        Version {version.label}. Open each file and form, then answer the Document Receipt Form (F-26) below.
       </p>
 
       {missingUploads.length > 0 || unfinished.length > 0 ? (
@@ -115,13 +114,12 @@ export async function ScreeningPanel({
         <div className="rec-stack">
           <h4 className="label">Forms</h4>
           <ul className="rec-screening__list">
-            {[...staffForms, ...proponentForms].map((form) => (
+            {proponentForms.map((form) => (
               <li key={form.instanceId} className="rec-screening__row">
                 <div className="rec-screening__text">
                   <span className="body-sm">
                     <span className="code">{form.code}</span> {form.title}
                   </span>
-                  {STAFF_FORMS.has(form.code) ? <span className="caption rec-muted">Filled in for you; confirm it</span> : null}
                 </div>
                 <div className="rec-inline">
                   <StatusBadge tone={TONE[form.progress]} label={form.progress} />

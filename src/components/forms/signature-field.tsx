@@ -42,7 +42,7 @@ export function SignatureFields({
   );
 }
 
-function SignatureSlot({ slot, signing }: { slot: SignatureSlotView; signing: SigningPrompt | null }) {
+export function SignatureSlot({ slot, signing }: { slot: SignatureSlotView; signing: SigningPrompt | null }) {
   return (
     <div className="rec-sign__slot">
       <p className="body-sm">{slot.label}</p>
