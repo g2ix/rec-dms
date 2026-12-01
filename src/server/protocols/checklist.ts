@@ -3,6 +3,7 @@ import { cache } from "react";
 import { parseGraph, type Step } from "@/lib/workflow/graph";
 import type { ChecklistGroup, ChecklistItem, SubmissionChecklist } from "@/lib/protocols/checklist";
 import { prisma } from "@/server/db";
+import { submitTo, type SubmitTo } from "@/server/protocols/adviser";
 import { protocolDetailsSchema } from "@/server/protocols/details";
 import { intakeStateOf } from "@/server/intake/state";
 import { RESEARCH_TYPE_GAP } from "@/lib/intake/gaps";
@@ -40,7 +41,7 @@ async function proponentStep(protocolId: string): Promise<Step | null> {
  * The leader's open proponent task and where submitting it sends the protocol: to the adviser
  * when the next step is the adviser's and the protocol has an active adviser, else to the REC.
  */
-export async function proponentSubmitTarget(protocolId: string): Promise<{ taskId: string; to: "ADVISER" | "REC" } | null> {
+export async function proponentSubmitTarget(protocolId: string): Promise<{ taskId: string; to: SubmitTo } | null> {
   const instance = await prisma.workflowInstance.findFirst({
     where: { protocolId, status: "RUNNING" },
     orderBy: { startedAt: "desc" },
@@ -52,12 +53,7 @@ export async function proponentSubmitTarget(protocolId: string): Promise<{ taskI
   for (const task of instance.tasks) {
     const step = graph.graph.steps.find((item) => item.key === task.stepKey);
     if (step?.assignee?.kind !== "PROTOCOL_LEADER") continue;
-    const hasAdviser = (await prisma.protocolMember.count({ where: { protocolId, role: "ADVISER", status: "ACTIVE" } })) > 0;
-    const next = graph.graph.transitions
-      .filter((transition) => transition.from === step.key)
-      .map((transition) => graph.graph.steps.find((item) => item.key === transition.to));
-    const toAdviser = hasAdviser && next.some((item) => item?.assignee?.kind === "PROTOCOL_ADVISER");
-    return { taskId: task.id, to: toAdviser ? "ADVISER" : "REC" };
+    return { taskId: task.id, to: await submitTo(graph.graph, step.key, protocolId) };
   }
   return null;
 }

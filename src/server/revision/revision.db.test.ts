@@ -311,6 +311,11 @@ describe("INTAKE-04: Returned for revision", () => {
     const who = await people(crypto.randomUUID().slice(0, 6));
     const run = await newProtocol(who, `Adviser return ${crypto.randomUUID().slice(0, 6)}`, true);
     await prepare(who, run);
+    // An invited adviser who has not accepted holds the submission instead of it skipping to REC.
+    const adviserRow = { protocolId: run.protocolId, userId: who.adviser.id, role: "ADVISER" as const };
+    await prisma.protocolMember.updateMany({ where: adviserRow, data: { status: "INVITED" } });
+    await expect(finish(run.instanceId, "proponent_submit", who.leader.id)).rejects.toMatchObject({ code: "INCOMPLETE", message: /has not accepted/ });
+    await prisma.protocolMember.updateMany({ where: adviserRow, data: { status: "ACTIVE" } });
     // With an adviser, the submission goes to the adviser first, who is told.
     expect((await finish(run.instanceId, "proponent_submit", who.leader.id)).currentStepKeys).toEqual(["adviser_check"]);
     expect((await notices(run.protocolId, "revision.ready_for_adviser")).length).toBeGreaterThan(0);

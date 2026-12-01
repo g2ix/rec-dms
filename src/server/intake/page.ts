@@ -8,6 +8,7 @@ import { formatManila } from "@/lib/time";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { effectiveFormData, versionBoundValues } from "@/server/intake/bound";
+import type { SubmitTo } from "@/server/protocols/adviser";
 import { getSubmissionChecklist, proponentSubmitTarget } from "@/server/protocols/checklist";
 import { formForEdit, listUploads, protocolHeader, roster } from "@/server/protocols/read";
 import { formsToSignNow, intakeRoster, researcherSigning } from "@/server/intake/signing";
@@ -127,7 +128,7 @@ export type IntakePageExtras = {
   missing: ChecklistItem[];
   accountApproved: boolean;
   /** Null when no proponent step is open (submitted, or waiting on someone else). */
-  submit: { taskId: string; to: "ADVISER" | "REC"; ready: boolean; summary: string } | null;
+  submit: { taskId: string; to: SubmitTo; ready: boolean; summary: string } | null;
   leader: boolean;
   members: Awaited<ReturnType<typeof roster>>["members"];
   details: {

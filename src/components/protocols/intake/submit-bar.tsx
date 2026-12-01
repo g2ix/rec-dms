@@ -25,9 +25,10 @@ export function SubmitBar({
   firstSection: RailKey | null;
   accountApproved: boolean;
   leader: boolean;
-  submit: { taskId: string; to: "ADVISER" | "REC"; ready: boolean } | null;
+  submit: { taskId: string; to: "ADVISER" | "ADVISER_PENDING" | "REC"; ready: boolean } | null;
 }) {
   const label = submit?.to === "ADVISER" ? "Submit to adviser" : "Submit to REC";
+  const waiting = submit?.to === "ADVISER_PENDING";
   return (
     <div className="rec-submit-bar" role="region" aria-label="Submit" data-testid="submit-bar">
       <div className="rec-submit-bar__inner">
@@ -51,7 +52,11 @@ export function SubmitBar({
             {accountApproved ? "Ready to submit" : "Ready. Your account needs approval before you can submit."}
           </p>
         )}
-        {missing === 0 && leader && submit && accountApproved ? (
+        {missing === 0 && leader && submit && accountApproved && waiting ? (
+          <p className="body-sm" role="status">
+            Waiting for your adviser to accept the invitation. Then submit, and it goes to them for sign-off.
+          </p>
+        ) : missing === 0 && leader && submit && accountApproved ? (
           <SubmitStepForm action={completeTaskAction} taskId={submit.taskId} protocolId={protocolId} ready={submit.ready} summary="" submitLabel={label} compact />
         ) : missing === 0 && !leader ? (
           <p className="body-sm rec-muted">Only the project leader can submit.</p>

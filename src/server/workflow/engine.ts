@@ -22,6 +22,7 @@ import { AppError } from "@/server/errors";
 import { toJson } from "@/server/forms/json";
 import { freezeWorkingVersion } from "@/server/protocols/snapshot";
 import { changePanelTx } from "@/server/protocols/panel";
+import { ADVISER_PENDING_MESSAGE, adviserState, leadsToAdviser } from "@/server/protocols/adviser";
 import { signatureMarks, toRoster } from "@/server/signatures/sign";
 import { isCommitteeStaff } from "@/server/authz/staff";
 import { authorize } from "@/server/authz";
@@ -310,6 +311,11 @@ export async function completeTaskTx(tx: Tx, taskId: string, userId: string | nu
   if (step.type === "DECISION" || ((step.outcomes?.length ?? 0) > 0 && step.type !== "WAIT_PROPONENT")) {
     const keys = new Set((step.outcomes ?? []).map((item) => item.key));
     if (!outcome || !keys.has(outcome)) throw new AppError("INVALID", "Choose one of the outcomes for this step.", 400);
+  }
+  // A submission that would go to the adviser waits while the invited adviser has not accepted;
+  // otherwise it would skip them and go straight to REC.
+  if (userId && leadsToAdviser(graph, step.key) && (await adviserState(tx, protocol.id)) === "PENDING") {
+    throw new AppError("INCOMPLETE", ADVISER_PENDING_MESSAGE, 400);
   }
   const chosen = step.outcomes?.find((item) => item.key === outcome);
   if (chosen?.requiresComment && !input.comment?.trim()) {

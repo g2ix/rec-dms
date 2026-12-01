@@ -24,7 +24,7 @@ export type ReturnedData = {
   versionNumber: number;
   returnedOn: string | null;
   dueOn: string | null;
-  next: "ADVISER" | "REC" | null;
+  next: "ADVISER" | "ADVISER_PENDING" | "REC" | null;
   started: boolean;
   canStart: boolean;
   editable: boolean;
@@ -57,7 +57,14 @@ export function ReturnedView({
   status?: React.ReactNode;
   maxBytes: number;
 }) {
-  const nextLabel = data.next === "ADVISER" ? "goes to your adviser" : data.next === "REC" ? "goes to REC" : null;
+  const nextLabel =
+    data.next === "ADVISER"
+      ? "goes to your adviser"
+      : data.next === "ADVISER_PENDING"
+        ? "goes to your adviser, once they accept the invitation"
+        : data.next === "REC"
+          ? "goes to REC"
+          : null;
   const rows = data.panelRows.length + data.notes.length + (data.comment ? 1 : 0);
   return (
     <div className="rec-stack" data-testid="returned-view">

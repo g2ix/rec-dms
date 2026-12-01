@@ -8,6 +8,7 @@ import { isReleaseStep, returnsToProponent } from "@/lib/workflow/review-stage";
 import { prisma } from "@/server/db";
 import { formDefinitionForVersion, workflowVersionFor } from "@/server/effective";
 import { intakeStateOf, usesIntake } from "@/server/intake/state";
+import { submitTo, type SubmitTo } from "@/server/protocols/adviser";
 import { proponentSubmitTarget } from "@/server/protocols/checklist";
 import { protocolHeader } from "@/server/protocols/read";
 import { proponentsHoldVersion } from "@/server/revision/hold";
@@ -38,7 +39,7 @@ export type ReturnedView = {
   returnedAt: Date | null;
   dueAt: Date | null;
   /** Where the resubmission goes, from the workflow's next step. */
-  next: "ADVISER" | "REC" | null;
+  next: SubmitTo | null;
   /** False until the leader starts the new version: the rows are then read-only. */
   started: boolean;
   canStart: boolean;
@@ -223,10 +224,8 @@ async function openProponentStep(protocolId: string): Promise<{ dueAt: Date | nu
 }
 
 /** Before the next version exists: where its start step goes, read from the resubmission graph. */
-async function nextFromStart(graph: WorkflowGraph, protocolId: string): Promise<"ADVISER" | "REC"> {
-  const hasAdviser = (await prisma.protocolMember.count({ where: { protocolId, role: "ADVISER", status: "ACTIVE" } })) > 0;
-  const next = graph.transitions.filter((transition) => transition.from === graph.startStep).map((transition) => graph.steps.find((step) => step.key === transition.to));
-  return hasAdviser && next.some((step) => step?.assignee?.kind === "PROTOCOL_ADVISER") ? "ADVISER" : "REC";
+async function nextFromStart(graph: WorkflowGraph, protocolId: string): Promise<SubmitTo> {
+  return submitTo(graph, graph.startStep, protocolId);
 }
 
 /** Forms of this version released to the proponents (release copies only, filtered by the setting). */

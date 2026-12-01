@@ -558,7 +558,7 @@ export type IntakePageProps = {
   missingCount: number;
   accountApproved: boolean;
   leader: boolean;
-  submit: { taskId: string; to: "ADVISER" | "REC"; ready: boolean } | null;
+  submit: { taskId: string; to: "ADVISER" | "ADVISER_PENDING" | "REC"; ready: boolean } | null;
   details: {
     title: string;
     institution: string;
