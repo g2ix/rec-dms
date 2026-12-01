@@ -17,7 +17,8 @@ function isOpen(membership: MembershipFact | null): membership is MembershipFact
   return membership?.status === "ACTIVE" || membership?.status === "INVITED";
 }
 
-function isConflicted(membership: MembershipFact | null): boolean {
+/** A proponent or adviser on the protocol, so they may not review, route, or verify it. */
+export function isConflicted(membership: MembershipFact | null): boolean {
   if (!membership || membership.status === "REMOVED") return false;
   return membership.role === "PROPONENT" || membership.role === "ADVISER";
 }

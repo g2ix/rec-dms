@@ -12,6 +12,8 @@ import {
   canReviewRetention,
   canViewAudit,
   decideProtocolAction,
+  isConflicted,
+  type MembershipFact,
 } from "@/server/authz/policy";
 import { isCommitteeStaff } from "@/server/authz/staff";
 import { isSharedStaffRule, readRule } from "@/server/workflow/who";
@@ -59,7 +61,7 @@ export async function authorize(
       userStatus: account?.status ?? "SUSPENDED",
     });
     if (decision === "allow") return;
-    throw new AppError("FORBIDDEN", forbiddenMessage(action), 403);
+    throw new AppError("FORBIDDEN", conflictMessage(action, membership) ?? forbiddenMessage(action), 403);
   }
 
   if (action === "users.manage") {
@@ -119,6 +121,16 @@ export async function authorize(
   }
 
   throw new AppError("FORBIDDEN", "You cannot do that.", 403);
+}
+
+/** Says the real reason when a staff member is blocked only because they are on the protocol's roster. */
+function conflictMessage(action: string, membership: MembershipFact | null): string | null {
+  if (!isConflicted(membership)) return null;
+  const as = membership?.role === "ADVISER" ? "the adviser of" : "a proponent of";
+  if (action === "protocol.panel") return `You are ${as} this protocol, so you cannot choose its panel. Ask another REC Staff member to complete this step.`;
+  if (action === "protocol.fee") return `You are ${as} this protocol, so you cannot verify its fee. Ask another REC Staff member.`;
+  if (action === "protocol.review") return `You are ${as} this protocol, so you cannot review it.`;
+  return null;
 }
 
 function forbiddenMessage(action: string): string {

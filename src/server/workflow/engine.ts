@@ -24,6 +24,7 @@ import { freezeWorkingVersion } from "@/server/protocols/snapshot";
 import { changePanelTx } from "@/server/protocols/panel";
 import { signatureMarks, toRoster } from "@/server/signatures/sign";
 import { isCommitteeStaff } from "@/server/authz/staff";
+import { authorize } from "@/server/authz";
 import { loadAuthoredRows } from "@/server/forms/authored";
 import { prefillForm } from "@/server/workflow/prefill";
 import {
@@ -317,6 +318,8 @@ export async function completeTaskTx(tx: Tx, taskId: string, userId: string | nu
   // The panel goes with an accept; on a return it stays as it is.
   if (input.panelId && userId && !returnsToProponent(graph, step.key, outcome)) {
     if (!isSharedStaffRule(step.assignee)) throw new AppError("INVALID", "The panel can only be chosen on a REC Staff step.", 400);
+    // Checked here, not in the action, so a return (which keeps the panel) is never blocked by it.
+    await authorize({ id: userId }, "protocol.panel", { type: "protocol", id: protocol.id });
     await changePanelTx(tx, { protocolId: protocol.id, panelId: input.panelId, actorUserId: userId, meta });
     protocol = await tx.protocol.findUniqueOrThrow({ where: { id: instance.protocolId } });
   }

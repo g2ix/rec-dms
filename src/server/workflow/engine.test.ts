@@ -270,7 +270,9 @@ describe("workflow engine", () => {
     await expect(reassignTask(screen.id, reviewerA.id, staffA.id, "No")).rejects.toMatchObject({ code: "FORBIDDEN" });
     // A REC Staff task is shared: staffA may finish it while it sits with staffB; a reviewer may not.
     await expect(completeTask(moved, reviewerA.id, { outcome: "RETURN" })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await completeTask(moved, staffA.id, { outcome: "RETURN" });
+    // A panel sent with a return is ignored, so its conflict check does not run.
+    const panel = await prisma.panel.create({ data: { code: `S-${suffix}`, name: `Screen ${suffix}` } });
+    await completeTask(moved, staffA.id, { outcome: "RETURN", panelId: panel.id });
     const returned = await prisma.task.findUniqueOrThrow({ where: { id: moved } });
     expect(returned.completedById).toBe(staffA.id);
     expect(returned.assigneeUserId).toBe(staffA.id);
@@ -288,6 +290,11 @@ describe("workflow engine", () => {
     await expect(
       completeTask(screenAgain.id, staffB.id, { outcome: "ACCEPT", reviewerUserIds: [leader.id, reviewerA.id] }),
     ).rejects.toMatchObject({ code: "COI" });
+    // The leader also holds REC Staff, but may not send their own protocol to a panel.
+    await grant(leader.id, "REC_STAFF");
+    await expect(
+      completeTask(screenAgain.id, leader.id, { outcome: "ACCEPT", panelId: panel.id, reviewerUserIds: [reviewerA.id, reviewerB.id] }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("a proponent of this protocol") });
     await completeTask(screenAgain.id, staffB.id, { outcome: "ACCEPT", reviewerUserIds: [reviewerA.id, reviewerB.id] });
     const reviews = await prisma.task.findMany({ where: { instanceId: pinned.id, stepKey: "review", status: "OPEN" } });
     expect(reviews).toHaveLength(2);
