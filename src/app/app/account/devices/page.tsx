@@ -3,7 +3,7 @@ import { DevicesPanel } from "@/components/account/devices-panel";
 import { formatManila } from "@/lib/time";
 import { deviceForToken, deviceIsCurrent, devicePolicy, trustedUntil } from "@/server/auth/device";
 import { listPasskeys } from "@/server/auth/passkeys";
-import { DEVICE_COOKIE } from "@/server/auth/stepup-request";
+import { deviceTokenIn } from "@/server/auth/stepup-request";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { contactEmail, signingStepUpFresh } from "@/server/stepup";
@@ -17,7 +17,7 @@ export default async function DevicesPage() {
     devicePolicy(prisma),
     prisma.trustedDevice.findMany({ where: { userId: user.id, revokedAt: null }, orderBy: { lastUsedAt: "desc" } }),
     listPasskeys(user.id),
-    deviceForToken(prisma, user.id, jar.get(DEVICE_COOKIE)?.value),
+    deviceForToken(prisma, user.id, deviceTokenIn(jar, user.id)),
     signingStepUpFresh(user.id),
     contactEmail(user.id),
   ]);

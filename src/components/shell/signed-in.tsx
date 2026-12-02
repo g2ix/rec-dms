@@ -11,7 +11,7 @@ import { PagePlaceholder } from "@/components/shell/page-placeholder";
 import { redirect } from "next/navigation";
 import { TOTP_PATH, totpCheckPending, totpNextPath, totpRequiredRoles } from "@/server/auth/totp-gate";
 import { devicePolicy, deviceStanding } from "@/server/auth/device";
-import { DEVICE_COOKIE } from "@/server/auth/stepup-request";
+import { deviceTokenIn } from "@/server/auth/stepup-request";
 import { resolveRoleView } from "@/server/auth/view";
 import { prisma } from "@/server/db";
 import {
@@ -67,7 +67,7 @@ export async function SignedInChrome({
     // skeleton in place of the page. Nothing below loads counts, admin facts or page data.
     const next = totpNextPath(new URLSearchParams(headerList.get("x-rec-search") ?? "").get("next"));
     const [standing, passkeys, policy] = await Promise.all([
-      deviceStanding(prisma, user.id, jar.get(DEVICE_COOKIE)?.value),
+      deviceStanding(prisma, user.id, deviceTokenIn(jar, user.id)),
       prisma.passkey.count({ where: { userId: user.id } }),
       devicePolicy(prisma),
     ]);

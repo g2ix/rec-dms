@@ -45,7 +45,7 @@ export type StepUpOptions = {
 export async function stepUpOptionsAction(): Promise<StepUpOptions> {
   const user = await requireUser({ totp: false });
   const [standing, passkeys, policy, accountPin] = await Promise.all([
-    deviceStanding(prisma, user.id, await readDeviceToken()),
+    deviceStanding(prisma, user.id, await readDeviceToken(user.id)),
     prisma.passkey.count({ where: { userId: user.id } }),
     devicePolicy(prisma),
     accountHasPin(prisma, user.id),
@@ -151,9 +151,9 @@ export async function forgetDeviceAction(deviceId: string): Promise<Outcome> {
   try {
     const user = await requireUser({ totp: false });
     const id = z.string().uuid().parse(deviceId);
-    const current = await deviceForToken(prisma, user.id, await readDeviceToken());
+    const current = await deviceForToken(prisma, user.id, await readDeviceToken(user.id));
     await prisma.$transaction((tx) => revokeDevice(tx, { userId: user.id, deviceId: id }));
-    if (current?.id === id) await clearDeviceToken();
+    if (current?.id === id) await clearDeviceToken(user.id);
     revalidatePath("/app/account/devices");
     return { ok: true };
   } catch (error) {
@@ -175,7 +175,7 @@ async function passTotpCheck(userId: string) {
 export async function passTotpWithDeviceAction(next: string): Promise<Outcome<{ next: string }>> {
   try {
     const user = await requireUser({ totp: false });
-    const standing = await deviceStanding(prisma, user.id, await readDeviceToken());
+    const standing = await deviceStanding(prisma, user.id, await readDeviceToken(user.id));
     if (!standing.trusted) throw new AppError("STEP_UP_REQUIRED", "This device is not trusted now. Enter the code from your app.", 403);
     await passTotpCheck(user.id);
     return { ok: true, next: totpNextPath(next) };

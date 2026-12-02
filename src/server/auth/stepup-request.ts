@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
@@ -10,8 +11,12 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { confirmSigningStepUp, type StepUpMethod } from "@/server/stepup";
 
-/** The trusted-device token. httpOnly, so page scripts never see it. */
-export const DEVICE_COOKIE = "recdms_device";
+/**
+ * The shared trusted-device cookie from before tokens were kept per account. Still read, so a
+ * device trusted then stays trusted, but never written: one browser used by two accounts would
+ * overwrite one account's token with the other's.
+ */
+const LEGACY_DEVICE_COOKIE = "recdms_device";
 const DEVICE_MAX_AGE = 400 * 24 * 60 * 60;
 /** The open passkey challenge, sealed, for five minutes. */
 const CHALLENGE_COOKIE = "recdms_webauthn";
@@ -21,16 +26,32 @@ function cookieOptions(maxAge: number) {
   return { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge };
 }
 
-export async function readDeviceToken(): Promise<string | null> {
-  return (await cookies()).get(DEVICE_COOKIE)?.value ?? null;
+/** The trusted-device token for one account, httpOnly so page scripts never see it. */
+export function deviceCookieName(userId: string): string {
+  return `recdms_device_${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
 }
 
-export async function writeDeviceToken(token: string): Promise<void> {
-  (await cookies()).set(DEVICE_COOKIE, token, cookieOptions(DEVICE_MAX_AGE));
+/** This account's device token in a cookie jar; the legacy shared cookie when it has none yet. */
+export function deviceTokenIn(jar: { get(name: string): { value: string } | undefined }, userId: string): string | null {
+  return jar.get(deviceCookieName(userId))?.value ?? jar.get(LEGACY_DEVICE_COOKIE)?.value ?? null;
 }
 
-export async function clearDeviceToken(): Promise<void> {
-  (await cookies()).delete(DEVICE_COOKIE);
+export async function readDeviceToken(userId: string): Promise<string | null> {
+  return deviceTokenIn(await cookies(), userId);
+}
+
+export async function writeDeviceToken(userId: string, token: string): Promise<void> {
+  const jar = await cookies();
+  jar.set(deviceCookieName(userId), token, cookieOptions(DEVICE_MAX_AGE));
+  if (jar.get(LEGACY_DEVICE_COOKIE)?.value === token) jar.delete(LEGACY_DEVICE_COOKIE);
+}
+
+/** Forget this account's token here, whether it sits in its own cookie or the legacy one. */
+export async function clearDeviceToken(userId: string): Promise<void> {
+  const jar = await cookies();
+  const token = deviceTokenIn(jar, userId);
+  jar.delete(deviceCookieName(userId));
+  if (token && jar.get(LEGACY_DEVICE_COOKIE)?.value === token) jar.delete(LEGACY_DEVICE_COOKIE);
 }
 
 export async function requestDeviceLabel(): Promise<string> {
@@ -110,7 +131,7 @@ export function hasStepUpCredentials(fields: StepUpFields, hasPassword: boolean)
  * the device cookie when they chose to trust it.
  */
 export async function confirmStepUpForRequest(userId: string, fields: StepUpFields): Promise<{ method: StepUpMethod }> {
-  const deviceToken = await readDeviceToken();
+  const deviceToken = await readDeviceToken(userId);
   const meta = await auditRequestMeta({});
   let passkey: { response: AuthenticationResponseJSON; challenge: string; rp: RelyingParty } | undefined;
   if (fields.passkey) {
@@ -133,18 +154,18 @@ export async function confirmStepUpForRequest(userId: string, fields: StepUpFiel
     trust: fields.trust ? { label: await requestDeviceLabel(), pin: fields.trustPin ?? null } : null,
     meta,
   });
-  if (result.deviceToken) await writeDeviceToken(result.deviceToken);
+  if (result.deviceToken) await writeDeviceToken(userId, result.deviceToken);
   return { method: result.method };
 }
 
 /** After a full check at sign-in: trust this device when asked, else renew it if it was trusted. */
 export async function trustAfterFullCheck(userId: string, trust: boolean): Promise<void> {
-  const token = await readDeviceToken();
+  const token = await readDeviceToken(userId);
   if (trust) {
     const meta = await auditRequestMeta({});
     const label = await requestDeviceLabel();
     const trusted = await prisma.$transaction((tx) => trustDevice(tx, { userId, token, label, meta }));
-    await writeDeviceToken(trusted.token);
+    await writeDeviceToken(userId, trusted.token);
     return;
   }
   const device = await deviceForToken(prisma, userId, token);
