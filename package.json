@@ -21,6 +21,7 @@
     "db:studio": "node scripts/with-env.mjs prisma studio",
     "mailpit": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mailpit.ps1",
     "cron": "node scripts/cron-dev.mjs",
+    "storage:orphans": "node scripts/with-env.mjs node --experimental-strip-types --import ./scripts/register-ts.mjs scripts/storage-orphans.ts",
     "audit:verify": "node scripts/with-env.mjs node --experimental-strip-types --import ./scripts/register-ts.mjs scripts/audit-verify.ts",
     "templates:prepare": "node --experimental-transform-types --import ./scripts/register-ts.mjs scripts/prepare-templates.ts",
     "templates:prepare-11": "node --experimental-transform-types --import ./scripts/register-ts.mjs scripts/prepare-templates-11-01.ts",

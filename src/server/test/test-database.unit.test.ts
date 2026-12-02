@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTestDatabase, testDatabaseRefusal } from "@/server/test/test-database";
+import { isTestDatabase, testDatabaseRefusal, testStorageRefusal } from "@/server/test/test-database";
 
 describe("the test database rule", () => {
   it("allows a *_test database or the recdms_test schema", () => {
@@ -15,5 +15,19 @@ describe("the test database rule", () => {
     expect(supabase).not.toContain("secret");
     expect(testDatabaseRefusal("postgresql://u:p@127.0.0.1:5432/recdms")).toContain('schema "public"');
     expect(testDatabaseRefusal(undefined)).toBe("DATABASE_URL is not set.");
+  });
+});
+
+describe("the test storage rule", () => {
+  it("allows no endpoint, a local S3 server, or a *-test bucket", () => {
+    expect(testStorageRefusal(undefined, undefined)).toBeNull();
+    expect(testStorageRefusal("http://127.0.0.1:9000", "recdms-files")).toBeNull();
+    expect(testStorageRefusal("http://localhost:9000", "recdms-files")).toBeNull();
+    expect(testStorageRefusal("https://ref.storage.supabase.co/storage/v1/s3", "recdms-files-test")).toBeNull();
+  });
+
+  it("refuses the shared Supabase bucket", () => {
+    expect(testStorageRefusal("https://ref.storage.supabase.co/storage/v1/s3", "recdms-files")).toContain('"recdms-files" on ref.storage.supabase.co');
+    expect(testStorageRefusal("not a url", "recdms-files")).toBe("S3_ENDPOINT is not a valid URL.");
   });
 });

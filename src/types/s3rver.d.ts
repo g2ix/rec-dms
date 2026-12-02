@@ -6,7 +6,8 @@ declare module "s3rver" {
     directory?: string;
     resetOnClose?: boolean;
     vhostBuckets?: boolean;
-    configureBuckets?: { name: string }[];
+    /** `configs` are bucket configuration XML documents, such as a CORSConfiguration. */
+    configureBuckets?: { name: string; configs?: string[] }[];
   };
 
   export default class S3rver {

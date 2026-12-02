@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "dotenv";
-import { testDatabaseRefusal } from "../src/server/test/test-database";
+import { testDatabaseRefusal, testStorageRefusal } from "../src/server/test/test-database";
 
 /**
  * The end-to-end tests run only on the test environment: `.env.test`, never `.env.local` (which
@@ -19,6 +19,8 @@ export function testEnv(): Record<string, string> {
   const env: Record<string, string> = { ...parse(readFileSync(file)), AUTH_URL: E2E_ORIGIN };
   const refusal = testDatabaseRefusal(env.DATABASE_URL);
   if (refusal) throw new Error(`Refusing to run end-to-end tests: .env.test ${refusal}`);
+  const storageRefusal = testStorageRefusal(env.S3_ENDPOINT, env.S3_BUCKET);
+  if (storageRefusal) throw new Error(`Refusing to run end-to-end tests: .env.test ${storageRefusal}`);
   return env;
 }
 

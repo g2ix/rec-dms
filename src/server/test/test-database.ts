@@ -23,3 +23,23 @@ export function testDatabaseRefusal(url: string | undefined): string | null {
   if (isTestDatabase(database, schema)) return null;
   return `database "${database}" schema "${schema ?? "public"}" on ${parsed.hostname} is not a test database. Use a database named *_test or the schema ${TEST_SCHEMA}.`;
 }
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/**
+ * Null when the tests may write to this storage: no endpoint (the storage test brings its own),
+ * a local S3 server, or a bucket whose name ends in -test / _test. A shared bucket is refused,
+ * because the database reset leaves every file the tests wrote behind in it.
+ */
+export function testStorageRefusal(endpoint: string | undefined, bucket: string | undefined): string | null {
+  if (!endpoint) return null;
+  let host: string;
+  try {
+    host = new URL(endpoint).hostname;
+  } catch {
+    return "S3_ENDPOINT is not a valid URL.";
+  }
+  if (LOOPBACK_HOSTS.has(host)) return null;
+  if (bucket && /[-_]test$/.test(bucket)) return null;
+  return `S3 bucket "${bucket ?? ""}" on ${host} is not a test bucket. Use a local S3 (S3_ENDPOINT="http://127.0.0.1:9000") or a bucket named *-test.`;
+}
