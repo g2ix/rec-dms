@@ -1,5 +1,6 @@
 import { BusyButton } from "@/components/ui/busy-button";
-import { beginTotpAction, confirmTotpAction, totpSetup } from "@/server/auth/totp-actions";
+import { TotpSetupDialog } from "@/components/account/totp-setup-dialog";
+import { beginTotpAction, totpSetup } from "@/server/auth/totp-actions";
 import { totpCheckPending } from "@/server/auth/totp-gate";
 import { requireUser } from "@/server/session";
 
@@ -21,14 +22,20 @@ export default async function SecurityPage({
       <p className="body rec-muted">
         REC Staff, Chairs, and System Admins enter a 6-digit code from an authenticator app after they sign in. The code changes every 30 seconds.
       </p>
-      {query.error ? (
+      {query.error && !setup.secret ? (
         <p className="rec-alert" role="alert">
           {query.error}
         </p>
       ) : null}
       {setup.enrolled ? (
         <p className="body-sm">Your authenticator is on. You enter a code from it each time you sign in.</p>
-      ) : setup.secret ? <ConfirmForm uri={setup.uri} secret={setup.secret} qrSvg={setup.qrSvg} /> : <StartForm />}
+      ) : setup.secret ? (
+        <div>
+          <TotpSetupDialog uri={setup.uri} secret={setup.secret} qrSvg={setup.qrSvg} error={query.error} />
+        </div>
+      ) : (
+        <StartForm />
+      )}
     </article>
   );
 }
@@ -38,42 +45,6 @@ function StartForm() {
     <form action={beginTotpAction}>
       <BusyButton type="submit" variant="primary">
         Set up authenticator
-      </BusyButton>
-    </form>
-  );
-}
-
-function ConfirmForm({ uri, secret, qrSvg }: { uri: string | null; secret: string; qrSvg: string | null }) {
-  return (
-    <form action={confirmTotpAction} className="rec-form">
-      <p className="body-sm">
-        Scan this QR code with your authenticator app, such as Google Authenticator or Microsoft Authenticator. It is added as <strong>USC REC-DMS</strong>.
-      </p>
-      {qrSvg ? (
-        <div
-          className="rec-totp-qr"
-          role="img"
-          aria-label="QR code for setting up your authenticator app"
-          // The SVG is generated on the server by the qrcode package from our own otpauth link.
-          dangerouslySetInnerHTML={{ __html: qrSvg }}
-        />
-      ) : null}
-      <details className="rec-totp-manual">
-        <summary className="body-sm">Can&apos;t scan? Enter the key instead</summary>
-        <p className="caption rec-muted">Account name: USC REC-DMS. Key type: time-based.</p>
-        <p className="code">{secret}</p>
-        {uri ? (
-          <p className="caption">
-            <a href={uri}>Open the setup link on this device</a>
-          </p>
-        ) : null}
-      </details>
-      <label className="rec-field">
-        <span className="label">Enter the 6-digit code from the app</span>
-        <input className="rec-input" name="code" inputMode="numeric" autoComplete="one-time-code" required />
-      </label>
-      <BusyButton type="submit" variant="primary">
-        Turn on authenticator
       </BusyButton>
     </form>
   );

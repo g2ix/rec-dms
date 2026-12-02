@@ -7,7 +7,10 @@ import { Icon } from "@/components/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -33,13 +36,21 @@ export function AccountMenu({ name, role }: { name: string; role: string }) {
         <Icon icon={ChevronDown} size={16} className="rec-account__chev" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem render={<Link href="/app/account/profile" />}>Your details</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/preferences" />}>Preferences</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/signature" />}>Signature</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/sign-in-methods" />}>Sign-in methods</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/security" />}>Authenticator</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/devices" />}>Devices and passkeys</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/app/account/data" />}>Your data</DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Account</DropdownMenuLabel>
+          <DropdownMenuItem render={<Link href="/app/account/profile" />}>Your details</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/app/account/preferences" />}>Preferences</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/app/account/signature" />}>Signature</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/app/account/data" />}>Your data</DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Security</DropdownMenuLabel>
+          <DropdownMenuItem render={<Link href="/app/account/sign-in-methods" />}>Sign-in methods</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/app/account/security" />}>Authenticator</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/app/account/devices" />}>Devices and passkeys</DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
         <form action={signOutAction}>
           <DropdownMenuItem nativeButton render={<button type="submit" />}>
             Sign out
