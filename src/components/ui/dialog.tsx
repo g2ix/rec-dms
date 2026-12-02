@@ -33,7 +33,7 @@ function DialogContent({
 }) {
   return (
     <DialogPortal>
-      <DialogPrimitive.Backdrop className="rec-scrim" />
+      <DialogPrimitive.Backdrop className="rec-scrim rec-scrim--blur" />
       <DialogPrimitive.Viewport className="rec-dialog-viewport">
         <DialogPrimitive.Popup data-slot="dialog-content" className={cn("rec-dialog", className)} {...props}>
           {title ? <DialogPrimitive.Title className="heading rec-dialog__title">{title}</DialogPrimitive.Title> : null}

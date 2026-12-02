@@ -1,6 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { Icon } from "@/components/icons";
 import { BusyButton } from "@/components/ui/busy-button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { confirmTotpAction } from "@/server/auth/totp-actions";
 
@@ -48,7 +52,7 @@ export function TotpSetupDialog({
           <details className="rec-totp-manual">
             <summary className="body-sm">Can&apos;t scan? Enter the key instead</summary>
             <p className="caption rec-muted">Account name: USC REC-DMS. Key type: time-based.</p>
-            <p className="code">{secret}</p>
+            <CopyableKey secret={secret} />
             {uri ? (
               <p className="caption">
                 <a href={uri}>Open the setup link on this device</a>
@@ -70,5 +74,27 @@ export function TotpSetupDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CopyableKey({ secret }: { secret: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked: the key stays on screen to select by hand.
+    }
+  }
+  return (
+    <div className="rec-totp-key">
+      <span className="code">{secret}</span>
+      <Button type="button" variant="ghost" onClick={copy} aria-live="polite">
+        <Icon icon={copied ? Check : Copy} size={16} />
+        <span>{copied ? "Copied" : "Copy"}</span>
+      </Button>
+    </div>
   );
 }

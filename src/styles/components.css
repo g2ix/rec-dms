@@ -523,6 +523,11 @@ html.theme-fade * {
 }
 .rec-scrim[data-starting-style],
 .rec-scrim[data-ending-style] { opacity: 0; }
+/* Modal dialogs soften the page behind them so the dialog reads as the one thing in focus. */
+.rec-scrim--blur {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
 .rec-dialog-viewport {
   position: fixed;
   inset: 0;
@@ -2433,6 +2438,7 @@ html.theme-fade * {
 /* Authenticator setup QR: always dark-on-white so phones can scan it in dark mode too. */
 .rec-totp-qr {
   width: 200px;
+  margin-inline: auto;
   max-width: 100%;
   padding: 8px;
   background: #ffffff;
@@ -2442,6 +2448,16 @@ html.theme-fade * {
 .rec-totp-qr svg { display: block; width: 100%; height: auto; }
 .rec-totp-manual summary { cursor: pointer; }
 .rec-totp-manual > * + * { margin-top: 8px; }
+.rec-totp-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.rec-totp-key .code { flex: 1; min-width: 0; overflow-wrap: anywhere; letter-spacing: 0.08em; }
 
 /* ---------------------------------------------------------------------------------------------
    INTAKE-02: the Intake tab, one step at a time. Step list on the left (a row of pills under
