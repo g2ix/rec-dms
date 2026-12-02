@@ -6,7 +6,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import Google from "next-auth/providers/google";
 import Nodemailer from "next-auth/providers/nodemailer";
 import { normalizeEmail } from "@/lib/email";
-import { MAGIC_LINK_TTL_SECONDS } from "@/lib/magic-link";
+import { MAGIC_LINK_TTL_SECONDS, magicLinkLifetime } from "@/lib/magic-link";
 import { env } from "@/lib/env";
 import { AuditAction } from "@/lib/audit-log";
 import { prisma } from "@/server/db";
@@ -14,6 +14,7 @@ import { smtpOptions } from "@/server/mail/smtp";
 import { audit, auditRequestMeta, diffOf, recordAudit } from "@/server/audit";
 import { AppError } from "@/server/errors";
 import { createRecAdapter } from "@/server/auth/adapter";
+import { defaultMailer } from "@/server/auth/mailer";
 import { authConfig } from "@/server/auth.config";
 import { clearLinkIntent, readLinkIntent } from "@/server/auth/link-intent";
 import { claimUnlinkedProviderAccount, findOrStartSelfMerge } from "@/server/auth/linking";
@@ -45,9 +46,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         ]
       : []),
     Nodemailer({
+      // Auth.js requires `server`, but the link goes out through defaultMailer so MAIL_DRIVER applies.
       server: smtpOptions(),
       from: env.EMAIL_FROM,
       maxAge: MAGIC_LINK_TTL_SECONDS,
+      async sendVerificationRequest({ identifier, url }) {
+        await defaultMailer().send({
+          to: identifier,
+          subject: "Sign in to REC-DMS",
+          text: `Use this link to sign in to REC-DMS:\n\n${url}\n\nIt works once and expires in ${magicLinkLifetime()}. If you did not ask for it, you can ignore this message.`,
+        });
+      },
     }),
     Credentials({
       credentials: {
