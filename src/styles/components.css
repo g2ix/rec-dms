@@ -523,11 +523,11 @@ html.theme-fade * {
 }
 .rec-scrim[data-starting-style],
 .rec-scrim[data-ending-style] { opacity: 0; }
-/* Modal dialogs soften the page behind them so the dialog reads as the one thing in focus. */
-.rec-scrim--blur {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
+/* While a modal dialog is open, the app shell behind it blurs like it does under the authenticator
+   check. It blurs the shell itself with `filter`: the CSS build drops `backdrop-filter` from these
+   rules, so a blur on the scrim never reaches the browser. */
+.rec-shell { transition: filter var(--dur-base) var(--ease-out-soft); }
+body:has(.rec-scrim--blur:not([data-ending-style])) .rec-shell { filter: blur(6px); }
 .rec-dialog-viewport {
   position: fixed;
   inset: 0;
@@ -546,15 +546,16 @@ html.theme-fade * {
   background: var(--surface-raised);
   color: var(--ink);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
+  border-radius: var(--radius-lg);
+  /* The same green edge across the top as the authenticator check card. */
+  box-shadow: inset 0 3px 0 var(--brand-green), var(--shadow-pop);
   padding: var(--space-6);
   transition:
     opacity var(--dur-base) var(--ease-out-soft),
-    transform var(--dur-base) var(--ease-out-soft);
+    transform var(--dur-slow) var(--ease-out-soft);
 }
 .rec-dialog[data-starting-style],
-.rec-dialog[data-ending-style] { opacity: 0; transform: translateY(4px); }
+.rec-dialog[data-ending-style] { opacity: 0; transform: translateY(8px); }
 .rec-dialog__close { position: absolute; top: var(--space-3); right: var(--space-3); }
 .rec-dialog__title { margin: 0 var(--space-8) var(--space-2) 0; }
 .rec-dialog__body { margin: 0 0 var(--space-4); }
